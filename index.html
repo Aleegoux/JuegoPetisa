@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Petisa🤩vsAle🔥</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; touch-action: manipulation; }
+        html, body { background: #0d0a02; color: #fff; font-family: sans-serif; overflow: hidden; text-align: center; width: 100%; height: 100%; }
+        #main-wrapper { display: flex; flex-direction: column; width: 100%; height: 100%; }
+        #score { font-size: 18px; color: #ffcc00; text-shadow: 0 0 10px #ffcc00; height: 35px; display: flex; align-items: center; justify-content: center; background: #050400; }
+        #game-container { position: relative; width: 100vw; flex: 1; border-bottom: 4px solid #ffcc00; box-shadow: 0 0 15px #ffcc00; background: radial-gradient(circle, #4a3b00 0%, #050400 100%); overflow: hidden; }
+        .player { position: absolute; font-size: 36px; bottom: 0; z-index: 5; width: 40px; height: 45px; }
+        .ball { position: absolute; font-size: 22px; width: 24px; height: 24px; display: none; z-index: 6; }
+        #player { left: 15%; }
+        #bot { right: 15%; transform: scaleX(-1); }
+        #net { position: absolute; bottom: 0; left: 50%; width: 50px; height: 75px; border: 3px solid #fff; border-bottom: none; background: linear-gradient(rgba(255,255,255,0.2), rgba(255,255,255,0.2)), repeating-linear-gradient(0deg, transparent, transparent 4px, rgba(255,255,255,0.7) 4px, rgba(255,255,255,0.7) 6px), repeating-linear-gradient(90deg, transparent, transparent 4px, rgba(255,255,255,0.7) 4px, rgba(255,255,255,0.7) 6px); box-shadow: 0 0 8px rgba(255, 255, 255, 0.5); transform: translateX(-50%); z-index: 2; }
+        #controls { display: flex; height: 70px; background: #050400; }
+        .btn { flex: 1; background: #211a00; border: 1px solid #ffcc00; color: #ffcc00; font-size: 24px; font-weight: bold; text-shadow: 0 0 5px #ffcc00; }
+        .btn:active { background: #ffcc00; color: #000; text-shadow: none; }
+        #celebration-overlay, #countdown-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(5, 4, 0, 0.9); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 10; display: none; }
+        #rotate-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: #050400; color: #ffcc00; font-size: 24px; font-weight: bold; text-shadow: 0 0 10px #ffcc00; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 9999; text-align: center; padding: 20px; }
+        #rotate-overlay span { font-size: 50px; margin-bottom: 15px; display: block; }
+        #celebration-text { font-size: 26px; color: #ffcc00; text-shadow: 0 0 20px #ffcc00; padding: 15px; text-align: center; animation: pulse 1s infinite; font-weight: bold; }
+        #countdown-text { font-size: 45px; color: #ffcc00; text-shadow: 0 0 30px #ffcc00; font-weight: bold; }
+        @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+    </style>
+</head>
+<body>
+    <div id="rotate-overlay"><span>🔄🏐</span>¡Girá el celular de costado<br>para jugar!</div>
+    <div id="main-wrapper">
+        <div id="score">Petisa🐶: <span id="p-score">0</span> &nbsp;|&nbsp; Ale🦁: <span id="b-score">0</span></div>
+        <div id="game-container">
+            <div id="player" class="player">🐶</div>
+            <div id="bot" class="player">🦁</div>
+            <div id="ball" class="ball">🏐</div>
+            <div id="net"></div>
+        </div>
+        <div id="controls">
+            <button class="btn" id="btn-left">◀</button>
+            <button class="btn" id="btn-jump">▲ SALTAR</button>
+            <button class="btn" id="btn-right">▶</button>
+        </div>
+    </div>
+    <div id="countdown-overlay"><div id="countdown-text">3</div></div>
+    <div id="celebration-overlay" onclick="closeCelebration()"><div id="celebration-text"></div><p style="color: #aaa; margin-top: 15px; font-size: 16px;">Toca para seguir</p></div>
+    <audio id="cheer-sound" src="https://assets.mixkit.co/active_storage/sfx/2042/2042-84.wav" preload="auto"></audio>
+    <script>
+        const p = document.getElementById('player'), b = document.getElementById('bot'), ball = document.getElementById('ball');
+        const container = document.getElementById('game-container'), net = document.getElementById('net');
+        const countdownOverlay = document.getElementById('countdown-overlay'), countdownText = document.getElementById('countdown-text'), rotateOverlay = document.getElementById('rotate-overlay');
+        let px, py = 0, bx, by = 0, ballX = 0, ballY = 0, ballVX = 0, ballVY = 0, pScore = 0, bScore = 0;
+        const MAX_SCORE = 4;
+        let isJumping = false, botJumping = false, jumpVY = 0, botJumpVY = 0, isPointScored = true, gameOver = false, lastWinner = "player"; 
+        let playerHitCooldown = false, botHitCooldown = false, keys = { left: false, right: false }, botWillFail = false; 
+        function checkOrientation() { if (window.innerHeight > window.innerWidth) { rotateOverlay.style.display = "flex"; } else { rotateOverlay.style.display = "none"; initPositions(); } }
+        function initPositions() { px = window.innerWidth * 0.15; bx = window.innerWidth * 0.75; p.style.left = px + 'px'; b.style.left = bx + 'px'; }
+        window.addEventListener('resize', checkOrientation); window.addEventListener('load', checkOrientation); checkOrientation();
+        document.getElementById('btn-left').addEventListener('touchstart', (e) => { e.preventDefault(); keys.left = true; });
+        document.getElementById('btn-left').addEventListener('touchend', (e) => { e.preventDefault(); keys.left = false; });
+        document.getElementById('btn-right').addEventListener('touchstart', (e) => { e.preventDefault(); keys.right = true; });
+        document.getElementById('btn-right').addEventListener('touchend', (e) => { e.preventDefault(); keys.right = false; });
+        document.getElementById('btn-jump').addEventListener('touchstart', (e) => { e.preventDefault(); triggerJump(); });
+        document.getElementById('btn-left').addEventListener('mousedown', () => keys.left = true);
+        document.getElementById('btn-left').addEventListener('mouseup', () => keys.left = false);
+        document.getElementById('btn-right').addEventListener('mousedown', () => keys.right = true);
+        document.getElementById('btn-right').addEventListener('mouseup', () => keys.right = false);
+        document.getElementById('btn-jump').addEventListener('mousedown', triggerJump);
+        window.addEventListener('keydown', (e) => { if(e.key === 'ArrowLeft') keys.left = true; if(e.key === 'ArrowRight') keys.right = true; if(e.key === 'ArrowUp') triggerJump(); });
+        window.addEventListener('keyup', (e) => { if(e.key === 'ArrowLeft') keys.left = false; if(e.key === 'ArrowRight') keys.right = false; });
+        function triggerJump() { if(!isJumping && !isPointScored && !gameOver && rotateOverlay.style.display === "none") { isJumping = true; jumpVY = -8.5; } }
+        startCountdown();
+        setInterval(() => {
+            if (isPointScored || gameOver || rotateOverlay.style.display === "flex") return; 
+            let containerHeight = container.clientHeight, containerWidth = container.clientWidth;
+            if (keys.left) px = Math.max(0, px - 6.0); if (keys.right) px = Math.min(containerWidth / 2 - 45, px + 6.0); p.style.left = px + 'px';
+            if (isJumping) { py -= jumpVY; jumpVY += 0.45; if (py <= 0) { py = 0; isJumping = false; jumpVY = 0; } p.style.bottom = py + 'px'; }
+            let oldBallX = ballX, oldBallY = ballY; ballX += ballVX; ballY += ballVY; ballVY += 0.07; 
+            if(ballX <= 0) { ballX = 0; ballVX = Math.abs(ballVX) * 0.7; } if(ballX >= containerWidth - 24) { ballX = containerWidth - 24; ballVX = -Math.abs(ballVX) * 0.7; } if(ballY <= 2) { ballY = 2; ballVY = Math.abs(ballVY) * 0.5; } 
+            let maxSpeed = 9.5; if (Math.abs(ballVX) > maxSpeed) ballVX = Math.sign(ballVX) * maxSpeed;
+            let netX = containerWidth / 2, netHeight = 75, netWidth = 50, netTopY = containerHeight - netHeight, netLeftX = netX - (netWidth / 2), netRightX = netX + (netWidth / 2);
+            if (ballY + 24 > netTopY) { if (oldBallX + 24 <= netLeftX && ballX + 24 > netLeftX) { ballVX = -Math.abs(ballVX) * 0.8; ballX = netLeftX - 24; } else if (oldBallX >= netRightX && ballX < netRightX) { ballVX = Math.abs(ballVX) * 0.8; ballX = netRightX; } else if (ballX + 24 > netLeftX && ballX < netRightX) { if (oldBallY + 24 <= netTopY) { ballVY = -Math.abs(ballVY) * 0.6; ballY = netTopY - 24; } } }
+            let targetX = ballX - 8; 
+            if (!botWillFail) { if (ballX > netX) { if(bx < targetX) bx += 6.5; if(bx > targetX) bx -= 6.5; if(ballY > 50 && ballY < 160 && Math.abs(bx - ballX) < 40 && !botJumping) { botJumping = true; botJumpVY = -8.0; } } else { let botIdealWaitingZone = containerWidth * 0.75; if(bx < botIdealWaitingZone) bx += 5.0; if(bx > botIdealWaitingZone) bx -= 5.0; } } else { if(bx < targetX) bx += 3.5; if(bx > targetX) bx -= 3.5; }
+            if (bx < netRightX + 15) bx = netRightX + 15; if (bx > containerWidth - 45) bx = containerWidth - 45;
+            if (botJumping) { by -= botJumpVY; botJumpVY += 0.45; if (by <= 0) { by = 0; botJumping = false; botJumpVY = 0; } b.style.bottom = by + 'px'; } b.style.left = bx + 'px';
+            let ballRect = ball.getBoundingClientRect(), playerRect = p.getBoundingClientRect(), botRect = b.getBoundingClientRect();
+            if(!playerHitCooldown && ballRect.left < playerRect.right && ballRect.right > playerRect.left && ballRect.top < playerRect.bottom && ballRect.bottom > playerRect.top) { playerHitCooldown = true; if(isJumping) { ballVY = -1.8; ballVX = 8.2 + (Math.random() * 1.0); } else { ballVY = -7.5; ballVX = 5.0 + (Math.random() * 1.0); } ballY = containerHeight - py - 65; setTimeout(() => { playerHitCooldown = false; }, 250); }
+            if(!botHitCooldown && ballRect.left < botRect.right && ballRect.right > botRect.left && ballRect.top < botRect.bottom && ballRect.bottom > botRect.top) { botHitCooldown = true; if(botJumping) { ballVY = -1.8; ballVX = -(8.2 + (Math.random() * 1.0)); } else { ballVY = -7.5; ballVX = -(5.0 + (Math.random() * 1.0)); } ballY = containerHeight - by - 65; decideBotBehavior(); setTimeout(() => { botHitCooldown = false; }, 250); }
+            if(ballY >= containerHeight - 24) { isPointScored = true; ball.style.display = "none"; if(ballX < netX) { bScore++; document.getElementById('b-score').innerText = bScore; lastWinner = "bot"; checkMatchEnd("Ale(🦁)"); } else { pScore++; document.getElementById('p-score').innerText = pScore; lastWinner = "player"; checkMatchEnd("Petisa(🐶)"); } }
+            ball.style.left = ballX + 'px'; ball.style.top = ballY + 'px';
+        }, 1000/60);
+        function decideBotBehavior() { botWillFail = Math.random() < 0.20; }
+        function startCountdown() { if (gameOver) return; isPointScored = true; ball.style.display = "none"; countdownOverlay.style.display = "flex"; let count = 3; countdownText.innerText = count; decideBotBehavior(); let timer = setInterval(() => { count--; if(count > 0) { countdownText.innerText = count; } else if(count === 0) { countdownText.innerText = "¡YA!"; } else { clearInterval(timer); countdownOverlay.style.display = "none"; resetBall(); } }, 800); }
+        function resetBall() { initPositions(); let containerWidth = container.clientWidth; if(lastWinner === "player") { ballX = containerWidth * 0.15; ballVX = 1.3; } else { ballX = containerWidth * 0.75; ballVX = -1.3; } ballY = 40; ballVY = 0; ball.style.display = "block"; isPointScored = false; }
+        function checkMatchEnd(winnerName) {
+            if(pScore >= MAX_SCORE || bScore >= MAX_SCORE) {
+                gameOver = true; document.getElementById('cheer-sound').play().catch(()=>{});
+                if(pScore >= MAX_SCORE) { document.getElementById('celebration-text').innerHTML = `🏆 ¡PARTIDAZO!<br><span style='color:#ffcc00;'>¡Ganaste el partido Petisa!</span>`; let end = Date.now() + (3 * 1000); (function frame() { confetti({ particleCount: 5, angle: 60, spread: 55, origin: { x: 0 } }); confetti({ particleCount: 5, angle: 120, spread: 55, origin: { x: 1 } }); if (Date.now() < end) requestAnimationFrame(frame); }()); } 
+                else { document.getElementById('celebration-text').innerHTML = `¡Ganó ${winnerName}!<br><span style='font-size:20px; color:#aaa;'>¡A entrenar para la revancha!</span>`; }
+                pScore = 0; bScore = 0; document.getElementById('p-score').innerText = 0; document.getElementById('b-score').innerText = 0; lastWinner = "player"; document.getElementById('celebration-overlay').style.display = 'flex';
+            } else { if(lastWinner === "bot") { setTimeout(startCountdown, 1000); } else { triggerCelebration(); } }
+        }
+        function triggerCelebration() { document.getElementById('cheer-sound').play().catch(()=>{}); const mensajes = ["¡Sos Una Crack!😎", "¡Sos Una Genia!✨", "¡Sos La Mejor, Seguí Así!🔥"]; const msgRandom = mensajes[Math.floor(Math.random() * mensajes.length)]; document.getElementById('celebration-text').innerHTML = msgRandom; document.getElementById('celebration-overlay').style.display = 'flex'; let duration = 1.2 * 1000, end = Date.now() + duration; (function frame() { confetti({ particleCount: 6, angle: 60, spread: 60, origin: { x: 0, y: 0.6 } }); confetti({ particleCount: 6, angle: 120, spread: 60, origin: { x: 1, y: 0.6 } }); if (Date.now() < end) requestAnimationFrame(frame); }()); }
+        function closeCelebration() { document.getElementById('celebration-overlay').style.display = 'none'; gameOver = false; startCountdown(); }
+    </script>
+</body>
+</html>
